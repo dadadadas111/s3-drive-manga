@@ -5,9 +5,8 @@
  * A ShareLink ties a VFS node (file or folder) to a short public token
  * so the holder can access it without authentication.
  *
- * NOTE (intentional flaw — fixed in the next commit): the token is a plain
- * UUID with no expiry and no HMAC signature. Any URL that leaks is valid
- * forever. See share.service.ts for the fix.
+ * Tokens are HMAC-SHA256 signed and encode an expiry timestamp so leaked
+ * URLs become invalid after TTL. See share-token.ts for the token format.
  */
 
 import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
@@ -32,11 +31,9 @@ export class ShareLink {
   ownerId!: string;
 
   /**
-   * Public token embedded in the share URL.
-   *
-   * INTENTIONAL FLAW: plain UUID — not signed, not expiring.
-   * Any URL that leaks is permanently valid.
-   * Fixed in the next commit by replacing this with an HMAC-signed, TTL-bearing token.
+   * HMAC-SHA256 signed token embedded in the share URL.
+   * Encodes the nodeId and an expiry timestamp; validated on every access.
+   * See share-token.ts for the token format.
    */
   @Prop({ required: true, unique: true, index: true })
   token!: string;

@@ -2,10 +2,9 @@
  * @file share.service.ts
  * @description Service for creating, resolving, and revoking public share links.
  *
- * INTENTIONAL FLAW (fixed in the next commit):
- *   Tokens are plain UUIDs — no expiry, no HMAC signature.
- *   A leaked URL is valid indefinitely. The fix replaces `v4()` with an
- *   HMAC-signed payload that encodes an expiry timestamp.
+ * Tokens are now HMAC-SHA256 signed and carry an expiry timestamp.
+ * Expired or tampered tokens are rejected at `resolveToken` time.
+ * See share-token.ts for the full token format and validation logic.
  */
 
 import {
@@ -13,14 +12,15 @@ import {
   NotFoundException,
   ForbiddenException,
   GoneException,
+  UnauthorizedException,
 } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import { Model, Types } from 'mongoose';
-import { v4 as uuidv4 } from 'uuid';
 import { ShareLink, ShareLinkDocument } from './schemas/share-link.schema';
 import { VirtualNode, VirtualNodeDocument } from '../vfs/schemas/virtual-node.schema';
+import { createShareToken, verifyShareToken } from './share-token';
 
-/** Public representation of a share link (token is included so the caller can build a URL). */
+/** Public representation of a share link. */
 export interface ShareLinkResult {
   shareId: string;
   token: string;
@@ -41,20 +41,18 @@ export class ShareService {
 
   /**
    * Creates a new share link for a VFS node.
+   * The token is HMAC-SHA256 signed and encodes an expiry timestamp.
    *
    * @param nodeId   ObjectId string of the node to share.
    * @param ownerId  Authenticated user's ID — must own the node.
    * @param label    Optional human-readable label.
-   * @returns The created share link including the public token.
-   *
-   * FLAW: `uuidv4()` produces a non-expiring, unsigned token.
+   * @returns The created share link including the signed public token.
    */
   async createShareLink(
     nodeId: string,
     ownerId: string,
     label?: string,
   ): Promise<ShareLinkResult> {
-    // Verify the caller owns the node
     const node = await this.nodeModel
       .findOne({ _id: new Types.ObjectId(nodeId), ownerId, trashed: false })
       .lean()
@@ -64,8 +62,8 @@ export class ShareService {
       throw new NotFoundException(`Node ${nodeId} not found or not owned by you`);
     }
 
-    // INTENTIONAL FLAW: plain random token, no TTL, no signature
-    const token = uuidv4();
+    // IMPL: signed token — includes nodeId + expiry; validated on every access
+    const token = createShareToken(nodeId);
 
     const link = await this.shareLinkModel.create({
       nodeId: new Types.ObjectId(nodeId),
@@ -79,14 +77,26 @@ export class ShareService {
 
   /**
    * Resolves a share token to its VFS node.
-   * Returns the node so the caller can stream or redirect to it.
+   * Validates the HMAC signature and expiry before touching the database.
    *
-   * @param token  The public token from the share URL.
+   * @param token  The signed public token from the share URL.
    * @returns The corresponding VirtualNode document.
-   * @throws NotFoundException if the token is unknown or the node was deleted.
+   * @throws UnauthorizedException if the token is invalid or expired.
    * @throws GoneException if the link has been revoked.
+   * @throws NotFoundException if the node no longer exists.
    */
   async resolveToken(token: string): Promise<VirtualNodeDocument> {
+    // IMPL: validate signature + expiry before any DB query
+    let payload: { nodeId: string; expiresAt: number };
+    try {
+      payload = verifyShareToken(token);
+    } catch (err) {
+      throw new UnauthorizedException(
+        err instanceof Error ? err.message : 'Invalid share token',
+      );
+    }
+
+    // Check the persisted record exists and has not been revoked
     const link = await this.shareLinkModel.findOne({ token }).lean().exec();
 
     if (!link) {
@@ -97,10 +107,8 @@ export class ShareService {
       throw new GoneException('This share link has been revoked');
     }
 
-    // FLAW: no expiry check — a non-revoked token is valid forever
-
     const node = await this.nodeModel
-      .findOne({ _id: link.nodeId, trashed: false })
+      .findOne({ _id: new Types.ObjectId(payload.nodeId), trashed: false })
       .exec();
 
     if (!node) {
@@ -111,7 +119,7 @@ export class ShareService {
   }
 
   /**
-   * Lists all active share links created by an owner.
+   * Lists all active (non-revoked) share links created by an owner.
    *
    * @param ownerId  Authenticated user's ID.
    * @returns Array of share link summaries.
