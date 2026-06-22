@@ -23,15 +23,15 @@ and the same file tree becomes a paginated manga reader — without re-uploading
 ## Architecture
 
 ```mermaid
-graph TD
-  A[Browser] -->|multipart presign request| B[NestJS API]
-  B -->|presigned URLs| C[AWS S3 direct upload]
-  A -->|PUT parts directly| C
-  C -->|complete call| B
-  B --> D[MongoDB: VirtualNode tree]
-  D -->|folder flagged manga_mode| E[MangaReaderController]
-  E -->|signed GET URLs batch| A
-  A -->|prefetch next page| E
+flowchart TD
+  A["Browser"] -->|"multipart presign request"| B["NestJS API"]
+  B -->|"presigned URLs"| C["AWS S3 (direct upload)"]
+  A -->|"PUT parts directly"| C
+  C -->|"complete call"| B
+  B --> D["MongoDB: VirtualNode tree"]
+  D -->|"folder flagged manga_mode"| E["MangaReaderController"]
+  E -->|"signed GET URLs batch"| A
+  A -->|"prefetch next page"| E
 ```
 
 Bytes never pass through the server — the API issues S3 presigned URLs for each multipart part.
