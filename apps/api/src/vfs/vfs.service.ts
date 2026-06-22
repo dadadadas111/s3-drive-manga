@@ -203,6 +203,33 @@ export class VfsService {
   }
 
   /**
+   * Records the S3 key of a generated thumbnail for a file node.
+   * Called by the thumbnail worker (Lambda / background job) after it has
+   * written the resized image to S3.
+   *
+   * @param nodeId   ObjectId string of the file node.
+   * @param thumbKey S3 key of the thumbnail object.
+   * @param ownerId  Caller's user ID (worker uses the node owner's identity).
+   * @returns The updated node document.
+   */
+  async setThumbKey(
+    nodeId: string,
+    thumbKey: string,
+    ownerId: string,
+  ): Promise<VirtualNodeDocument> {
+    const node = await this.nodeModel
+      .findOneAndUpdate(
+        { _id: new Types.ObjectId(nodeId), ownerId, type: 'file', trashed: false },
+        { $set: { thumbKey } },
+        { new: true },
+      )
+      .exec();
+
+    if (!node) throw new NotFoundException(`File node ${nodeId} not found`);
+    return node;
+  }
+
+  /**
    * Sets the viewMode of a folder node.
    *
    * @param folderId  ObjectId string of the target folder.

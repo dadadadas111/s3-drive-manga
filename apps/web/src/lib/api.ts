@@ -21,6 +21,8 @@ export interface VirtualNode {
   viewMode: 'drive' | 'manga';
   ownerId: string;
   trashed: boolean;
+  /** S3 key of the generated thumbnail. Undefined until the thumbnail worker runs. */
+  thumbKey?: string;
   createdAt: string;
   updatedAt: string;
 }
@@ -34,6 +36,8 @@ export interface InitUploadResponse {
 /** Response from GET /manga/:folderId/page */
 export interface MangaPageResponse {
   urls: string[];
+  /** Parallel to urls; null when the thumbnail worker has not yet run for that image. */
+  thumbUrls: Array<string | null>;
   nextCursor: string | null;
   prefetchCursor: string | null;
   totalImages: number;

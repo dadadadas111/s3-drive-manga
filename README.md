@@ -51,6 +51,7 @@ and persists reading progress so the user resumes exactly where they left off.
 | Manga reader: ordered image list + signed URL batch per page | Implemented |
 | Per-user reading progress (persist + restore last page) | Implemented |
 | Client-side multipart chunking with progress reporting | Implemented |
+| Thumbnail key on VFS nodes | **Implemented** (`thumbKey` field on schema; worker callback endpoint `PATCH /vfs/:id/thumb-key`; generation itself is a **stub** — Lambda/worker hook clearly marked) |
 | JWT authentication guard | **Stub** (token shape defined, enforcement not wired) |
 | Public share links (create / resolve / revoke) | **Implemented** (HMAC-SHA256 signed token with TTL; `SHARE_LINK_SECRET` required) |
 | ACL enforcement on shared resources | **Stub** (schema field present, no middleware reads it) |

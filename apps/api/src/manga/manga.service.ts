@@ -23,8 +23,14 @@ import { StorageService } from '../storage/storage.service';
 
 /** Response shape for a single page of manga images. */
 export interface MangaPageResult {
-  /** Presigned GET URLs, one per image, in display order. */
+  /** Presigned GET URLs for full-resolution images, one per image, in display order. */
   urls: string[];
+  /**
+   * Presigned GET URLs for thumbnails, parallel-indexed to `urls`.
+   * Null entry when a thumbnail has not been generated yet (worker not run).
+   * The client should fall back to `urls[i]` when `thumbUrls[i]` is null.
+   */
+  thumbUrls: Array<string | null>;
   /** Cursor to pass as `?cursor=` on the next page request. Null on the last page. */
   nextCursor: string | null;
   /**
@@ -108,9 +114,16 @@ export class MangaService {
       .lean()
       .exec();
 
-    // IMPL: presign each s3Key — parallel to minimize latency
+    // IMPL: presign each s3Key and its thumbKey (if available) — parallel to minimize latency
     const urls = await Promise.all(
       images.map((img) => this.storageService.presignGet(img.s3Key!)),
+    );
+
+    // Presign thumbnail keys where available; null entries fall back to the full URL on the client
+    const thumbUrls = await Promise.all(
+      images.map((img) =>
+        img.thumbKey ? this.storageService.presignGet(img.thumbKey) : Promise.resolve(null),
+      ),
     );
 
     // Determine the cursors for the next page and the prefetch hint
@@ -159,7 +172,7 @@ export class MangaService {
         });
     }
 
-    return { urls, nextCursor, prefetchCursor, totalImages };
+    return { urls, thumbUrls, nextCursor, prefetchCursor, totalImages };
   }
 
   /**

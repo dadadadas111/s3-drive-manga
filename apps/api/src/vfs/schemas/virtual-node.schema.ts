@@ -62,6 +62,19 @@ export class VirtualNode {
   @Prop({ sparse: true })
   contentType?: string;
 
+  /**
+   * S3 object key of the generated thumbnail (e.g. "thumbs/user123/abc123.jpg").
+   * Populated asynchronously after upload completion by the thumbnail worker.
+   * Undefined until the worker runs; callers must treat this as optional.
+   *
+   * STUB: thumbnail generation itself is not implemented here. A Lambda/worker
+   * function subscribed to S3 ObjectCreated events writes this key via
+   * PATCH /vfs/:id/thumb-key. See upload.service.ts completeUpload for the
+   * placeholder field set at upload time.
+   */
+  @Prop({ sparse: true })
+  thumbKey?: string;
+
   /** File size in bytes (undefined for folders). */
   @Prop({ default: 0 })
   size!: number;

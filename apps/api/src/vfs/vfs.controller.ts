@@ -129,6 +129,25 @@ export class VfsController {
   }
 
   /**
+   * Records the thumbnail S3 key for a file node.
+   * Intended to be called by the thumbnail worker after it writes the
+   * resized image to S3 (e.g. a Lambda subscribed to ObjectCreated events).
+   *
+   * @param id    File node ObjectId.
+   * @param body  `{ thumbKey: string }` — the S3 key of the generated thumbnail.
+   * @param user  Authenticated user (must own the node).
+   */
+  @Patch(':id/thumb-key')
+  @ApiOperation({ summary: 'Set the thumbnail S3 key for a file node (worker callback)' })
+  async setThumbKey(
+    @Param('id') id: string,
+    @Body() body: { thumbKey: string },
+    @User() user: { sub: string },
+  ) {
+    return this.vfsService.setThumbKey(id, body.thumbKey, user.sub);
+  }
+
+  /**
    * Soft-deletes a node and all its descendants.
    * S3 objects are not deleted immediately — a separate cleanup job handles that.
    *

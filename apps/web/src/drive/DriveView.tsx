@@ -110,10 +110,18 @@ export default function DriveView() {
                 gap: '0.75rem',
               }}
             >
-              {/* Icon */}
-              <span style={{ fontSize: '1.4rem' }}>
-                {node.type === 'folder' ? (node.viewMode === 'manga' ? '📚' : '📁') : '🖼'}
-              </span>
+              {/* Thumbnail (files only) — falls back to generic icon until worker runs */}
+              {node.type === 'file' && node.thumbKey ? (
+                <img
+                  src={`/api/vfs/${node._id}/thumb`}
+                  alt=""
+                  style={{ width: '40px', height: '40px', objectFit: 'cover', borderRadius: '4px' }}
+                />
+              ) : (
+                <span style={{ fontSize: '1.4rem' }}>
+                  {node.type === 'folder' ? (node.viewMode === 'manga' ? '📚' : '📁') : '🖼'}
+                </span>
+              )}
 
               {/* Name / primary action */}
               <button
