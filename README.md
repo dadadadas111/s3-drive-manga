@@ -179,7 +179,7 @@ Swagger: `http://localhost:3001/api/docs`
 | Area | File(s) | Status | Notes |
 |---|---|---|---|
 | Presigned multipart upload (API) | `storage/storage.service.ts` | **Implemented** | AWS SDK v3 `CreateMultipartUploadCommand`, `UploadPartCommand`, `CompleteMultipartUploadCommand` |
-| VFS CRUD + tree queries | `vfs/vfs.service.ts`, `vfs.controller.ts` | **Implemented** | children list, path resolution, move, soft-delete (trash) |
+| VFS CRUD + tree queries | `vfs/vfs.service.ts`, `vfs.controller.ts` | **Implemented** | children list, path resolution, move, soft-delete (trash), restore, list-trash; `trashedAt` timestamp on schema |
 | `viewMode` toggle | `vfs/vfs.controller.ts`, `set-view-mode.dto.ts` | **Implemented** | PATCH endpoint sets `viewMode: drive | manga` on a folder node |
 | Manga signed URL batch | `manga/manga.service.ts`, `manga.controller.ts` | **Implemented** | sorted by `s3Key`, cursor-paginated, returns `prefetchCursor` hint |
 | Reading progress | `manga/schemas/reading-progress.schema.ts`, `manga/manga.service.ts` | **Implemented** | upsert per `(userId, folderId)` |

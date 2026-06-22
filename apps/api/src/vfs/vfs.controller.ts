@@ -163,4 +163,34 @@ export class VfsController {
     await this.vfsService.trashNode(id, user.sub);
     return { trashed: true };
   }
+
+  /**
+   * Restores a previously trashed node and its descendants.
+   * The node reappears in the folder it was in before trashing.
+   *
+   * @param id   Node ObjectId.
+   * @param user Authenticated user.
+   */
+  @Patch(':id/restore')
+  @ApiOperation({ summary: 'Restore a trashed node' })
+  async restore(
+    @Param('id') id: string,
+    @User() user: { sub: string },
+  ) {
+    await this.vfsService.restoreNode(id, user.sub);
+    return { restored: true };
+  }
+
+  /**
+   * Lists top-level trashed nodes for the authenticated user.
+   * Descendants of listed nodes are not returned to avoid redundancy.
+   *
+   * @param user  Authenticated user.
+   * @returns Array of the most-recently-trashed root nodes.
+   */
+  @Get('trash')
+  @ApiOperation({ summary: 'List trashed nodes' })
+  async listTrash(@User() user: { sub: string }) {
+    return this.vfsService.listTrashed(user.sub);
+  }
 }

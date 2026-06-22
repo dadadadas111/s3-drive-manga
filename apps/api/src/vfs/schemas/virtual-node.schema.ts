@@ -101,6 +101,14 @@ export class VirtualNode {
   /** Soft-delete: trashed nodes are hidden from listings but not destroyed. */
   @Prop({ default: false })
   trashed!: boolean;
+
+  /**
+   * Timestamp when the node was moved to trash.
+   * Used to support a "permanently delete items older than 30 days" policy.
+   * Null on active nodes.
+   */
+  @Prop({ type: Date, default: null })
+  trashedAt!: Date | null;
 }
 
 export const VirtualNodeSchema = SchemaFactory.createForClass(VirtualNode);

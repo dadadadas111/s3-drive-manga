@@ -193,12 +193,64 @@ export class VfsService {
     if (!node) throw new NotFoundException(`Node ${nodeId} not found`);
 
     // IMPL: trash the node and any descendants whose path starts with this node's path
+    const now = new Date();
     await this.nodeModel.updateMany(
       {
         ownerId,
         $or: [{ _id: node._id }, { path: { $regex: `^${node.path}/` } }],
       },
-      { $set: { trashed: true } },
+      { $set: { trashed: true, trashedAt: now } },
+    );
+  }
+
+  /**
+   * Restores a trashed node (and its descendants) back to active state.
+   * The node reappears in the folder it was in before being trashed.
+   *
+   * @param nodeId   ObjectId string of the trashed node to restore.
+   * @param ownerId  Caller's user ID.
+   */
+  async restoreNode(nodeId: string, ownerId: string): Promise<void> {
+    const node = await this.nodeModel
+      .findOne({ _id: new Types.ObjectId(nodeId), ownerId, trashed: true })
+      .lean()
+      .exec();
+
+    if (!node) throw new NotFoundException(`Trashed node ${nodeId} not found`);
+
+    // IMPL: restore the node and all descendants in one bulk write
+    await this.nodeModel.updateMany(
+      {
+        ownerId,
+        $or: [{ _id: node._id }, { path: { $regex: `^${node.path}/` } }],
+      },
+      { $set: { trashed: false, trashedAt: null } },
+    );
+  }
+
+  /**
+   * Lists all nodes in the trash for a given owner.
+   * Returns only top-level trashed roots (not their descendants) to avoid
+   * a redundant listing — descendants are implicitly included in a restore.
+   *
+   * "Top-level" means: trashed, and no ancestor of this node is also trashed
+   * (i.e. parentId is null or points to a non-trashed node).
+   *
+   * @param ownerId  Caller's user ID.
+   * @returns Array of the most-recently-trashed root nodes.
+   */
+  async listTrashed(ownerId: string): Promise<VirtualNodeDocument[]> {
+    // IMPL: fetch all trashed nodes for this owner, sorted newest-trashed first
+    const trashed = await this.nodeModel
+      .find({ ownerId, trashed: true })
+      .sort({ trashedAt: -1 })
+      .lean()
+      .exec();
+
+    // Keep only roots: nodes whose parent is not in the trashed set
+    const trashedIds = new Set(trashed.map((n) => n._id.toHexString()));
+    return trashed.filter(
+      (n) => !n.parentId || !trashedIds.has(n.parentId.toHexString()),
     );
   }
 

@@ -131,6 +131,22 @@ export const api = {
      */
     trash: (nodeId: string): Promise<{ trashed: boolean }> =>
       request<{ trashed: boolean }>(`/vfs/${nodeId}`, { method: 'DELETE' }),
+
+    /**
+     * Restores a trashed node back to active state.
+     *
+     * @param nodeId  Node ObjectId string.
+     */
+    restore: (nodeId: string): Promise<{ restored: boolean }> =>
+      request<{ restored: boolean }>(`/vfs/${nodeId}/restore`, { method: 'PATCH' }),
+
+    /**
+     * Lists the top-level trashed nodes for the current user.
+     *
+     * @returns Array of trashed VirtualNode documents.
+     */
+    listTrash: (): Promise<VirtualNode[]> =>
+      request<VirtualNode[]>('/vfs/trash'),
   },
 
   upload: {
