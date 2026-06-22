@@ -190,6 +190,66 @@ Swagger: `http://localhost:3001/api/docs`
 
 ---
 
+## API Reference
+
+Full interactive docs are available at `http://localhost:3001/api/docs` (Swagger UI) when running locally.
+
+### Upload handshake
+
+The upload is a three-phase handshake. Bytes never pass through the server.
+
+| Step | Endpoint | Payload | Returns |
+|---|---|---|---|
+| 1. Init | `POST /upload/init` | `{ filename, contentType, parentId? }` | `{ uploadId, s3Key }` |
+| 2. Get part URL | `POST /upload/part-url` | `{ s3Key, uploadId, partNumber }` | `{ url }` (presigned PUT) |
+| 3. PUT chunk | `PUT <presigned url>` (direct to S3) | raw bytes | ETag header |
+| 4. Complete | `POST /upload/complete` | `{ s3Key, uploadId, parts[], filename, contentType, size, parentId? }` | VirtualNode |
+
+### Manga reader
+
+| Endpoint | Description |
+|---|---|
+| `GET /manga/:folderId/page?cursor=` | Returns `{ urls[], thumbUrls[], nextCursor, prefetchCursor, totalImages }`. Omit `cursor` for the first page; pass `nextCursor` from the previous response for subsequent pages. |
+| `GET /manga/:folderId/progress` | Returns the user's stored reading progress `{ lastS3Key, lastIndex }` or `null`. |
+
+### Share links
+
+| Endpoint | Auth | Description |
+|---|---|---|
+| `POST /share` | Bearer JWT | Create a signed, expiring share link for a node. Body: `{ nodeId, label? }`. |
+| `GET /share` | Bearer JWT | List your active (non-revoked) share links. |
+| `GET /share/:token/node` | None (public) | Resolve a token to its VirtualNode. Returns 401 on invalid/expired token, 410 on revoked. |
+| `DELETE /share/:id` | Bearer JWT | Revoke a share link by its document ID. |
+
+### VFS (Virtual File System)
+
+| Endpoint | Description |
+|---|---|
+| `POST /vfs` | Create a file or folder node |
+| `GET /vfs/children?folderId=` | List children of a folder (omit `folderId` for root) |
+| `GET /vfs/trash` | List top-level trashed nodes |
+| `GET /vfs/:id/path` | Resolve breadcrumb path from root to node |
+| `PATCH /vfs/:id/move` | Move a node: body `{ newParentId }` |
+| `PATCH /vfs/:id/view-mode` | Toggle view mode: body `{ viewMode: 'drive' \| 'manga' }` |
+| `PATCH /vfs/:id/thumb-key` | Worker callback to record a thumbnail key: body `{ thumbKey }` |
+| `PATCH /vfs/:id/restore` | Restore a trashed node |
+| `DELETE /vfs/:id` | Trash a node (soft delete) |
+
+---
+
+## Roadmap
+
+Items that are explicitly stubbed or not yet started:
+
+- **Real thumbnail worker** — wire an AWS Lambda (or S3 ObjectCreated trigger) to generate thumbnails and call `PATCH /vfs/:id/thumb-key`. The schema field and endpoint are ready.
+- **Full JWT signature verification** — `auth/jwt.guard.ts` currently decodes without verifying; wire `@nestjs/jwt` `JwtService.verify()` to enforce signatures and expiry.
+- **ACL enforcement** — `VirtualNode.acl` is persisted but no middleware reads it. A guard that checks the calling user's ACL entry before serving shared content is the next step.
+- **Permanent delete + S3 cleanup** — a scheduled job to permanently delete nodes that have been in the trash for > 30 days and clean up their S3 objects (`DeleteObjectCommand`).
+- **Jitter on share-link TTL** — add a random ±10 % jitter to `SHARE_LINK_TTL_SECONDS` so tokens don't all expire in the same second under load.
+- **Folder cover image** — allow a manga folder to designate one of its images as the cover shown in the drive grid; stored as `coverS3Key` on the VirtualNode schema.
+
+---
+
 ## Credits
 
 Inspired by [myDrive](https://github.com/subnub/myDrive) (MIT) — a full-featured personal cloud drive with chunked encrypted uploads and a storage-adapter pattern.
