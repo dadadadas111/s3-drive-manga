@@ -8,8 +8,10 @@
  *   - When the user clicks "Next page", the response for that page is already
  *     in-flight because the previous page's response included `prefetchCursor`
  *     and we fired a background fetch against it.
- *   - Images are displayed as a vertical scroll strip (the standard manga
- *     reading experience on mobile).
+ *   - Two display modes:
+ *       • "strip" (default): vertical scroll — standard webtoon / mobile experience.
+ *       • "spread": two-up side-by-side layout — traditional comic double-page spread.
+ *   - Keyboard navigation: ← / → arrows navigate between pages; S toggles spread mode.
  *
  * IMPL: prefetch is triggered when the current page loads, not on scroll.
  * A more sophisticated version would use IntersectionObserver to prefetch
@@ -21,8 +23,11 @@ import { useParams } from 'react-router-dom';
 import { api, MangaPageResponse } from '../lib/api';
 import { useReadingProgress } from './useReadingProgress';
 
+/** Display mode for the reader. */
+type DisplayMode = 'strip' | 'spread';
+
 /**
- * MangaReader — vertical-scroll image reader with prefetch.
+ * MangaReader — vertical-scroll or double-spread image reader with prefetch.
  * Route: /manga/:id  (id is the VFS folder ObjectId)
  */
 export default function MangaReader() {
@@ -32,19 +37,25 @@ export default function MangaReader() {
   const [page, setPage] = useState<MangaPageResponse | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [displayMode, setDisplayMode] = useState<DisplayMode>('strip');
 
   // IMPL: store the prefetched next-next page in a ref so it is available
   // immediately when the user clicks "Next page"
   const prefetchCache = useRef<Map<string, Promise<MangaPageResponse>>>(new Map());
+
+  // Track the cursor history so ← can navigate backwards within the session
+  const cursorHistory = useRef<Array<string | undefined>>([]);
+  const [currentHistoryIndex, setCurrentHistoryIndex] = useState(-1);
 
   /**
    * Loads a page by cursor.
    * If the page was already prefetched, the cached promise resolves instantly.
    *
    * @param cursor  s3Key cursor, or undefined for the first page.
+   * @param pushHistory  Whether to push this cursor onto the navigation history stack.
    */
   const loadPage = useCallback(
-    async (cursor: string | undefined) => {
+    async (cursor: string | undefined, pushHistory = true) => {
       setLoading(true);
       setError(null);
 
@@ -59,6 +70,12 @@ export default function MangaReader() {
 
         const result = await promise;
         setPage(result);
+
+        // Maintain a session history so ← arrow key can go back
+        if (pushHistory) {
+          cursorHistory.current = [...cursorHistory.current.slice(0, currentHistoryIndex + 1), cursor];
+          setCurrentHistoryIndex((i) => i + 1);
+        }
 
         // Update reading progress with the last image on this page
         const lastUrl = result.urls[result.urls.length - 1];
@@ -80,7 +97,7 @@ export default function MangaReader() {
         setLoading(false);
       }
     },
-    [folderId, updateProgress],
+    [folderId, updateProgress, currentHistoryIndex],
   );
 
   // Load the first page once reading progress is resolved
@@ -89,14 +106,59 @@ export default function MangaReader() {
     void loadPage(savedCursor ?? undefined);
   }, [progressLoading]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  // IMPL: keyboard navigation
+  //   ArrowRight / ArrowDown → next page
+  //   ArrowLeft  / ArrowUp   → previous page (session history only)
+  //   s / S                  → toggle spread mode
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (loading) return;
+      switch (e.key) {
+        case 'ArrowRight':
+        case 'ArrowDown':
+          if (page?.nextCursor) {
+            void loadPage(page.nextCursor);
+          }
+          break;
+
+        case 'ArrowLeft':
+        case 'ArrowUp': {
+          const prevIndex = currentHistoryIndex - 1;
+          if (prevIndex >= 0) {
+            const prevCursor = cursorHistory.current[prevIndex];
+            setCurrentHistoryIndex(prevIndex);
+            void loadPage(prevCursor, false);
+          }
+          break;
+        }
+
+        case 's':
+        case 'S':
+          setDisplayMode((m) => (m === 'strip' ? 'spread' : 'strip'));
+          break;
+      }
+    };
+
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [loading, page, currentHistoryIndex, loadPage]);
+
   if (progressLoading || loading) return <p style={{ padding: '2rem' }}>Loading…</p>;
   if (error) return <p style={{ color: 'red', padding: '2rem' }}>Error: {error}</p>;
   if (!page) return null;
 
+  /** Pair up images for spread mode: [img0, img1], [img2, img3], … */
+  const spreadPairs: Array<[string, string | null]> = [];
+  if (displayMode === 'spread') {
+    for (let i = 0; i < page.urls.length; i += 2) {
+      spreadPairs.push([page.urls[i], page.urls[i + 1] ?? null]);
+    }
+  }
+
   return (
     <div
       style={{
-        maxWidth: '800px',
+        maxWidth: displayMode === 'spread' ? '1200px' : '800px',
         margin: '0 auto',
         padding: '1rem',
         fontFamily: 'sans-serif',
@@ -109,26 +171,74 @@ export default function MangaReader() {
           justifyContent: 'space-between',
           alignItems: 'center',
           marginBottom: '1rem',
+          gap: '0.5rem',
+          flexWrap: 'wrap',
         }}
       >
         <h2 style={{ margin: 0 }}>Manga Reader</h2>
+
+        {/* Spread mode toggle */}
+        <button
+          onClick={() => setDisplayMode((m) => (m === 'strip' ? 'spread' : 'strip'))}
+          title="Toggle double-page spread mode (S)"
+          style={{ padding: '0.3rem 0.8rem', fontSize: '0.85rem', cursor: 'pointer' }}
+        >
+          {displayMode === 'spread' ? 'Strip mode' : 'Spread mode'}
+        </button>
+
         <span style={{ color: '#666', fontSize: '0.9rem' }}>
           {page.urls.length} / {page.totalImages} images
         </span>
       </header>
 
-      {/* Image strip — vertical scroll */}
-      <div style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
-        {page.urls.map((url, idx) => (
-          <img
-            key={idx}
-            src={url}
-            alt={`Page image ${idx + 1}`}
-            style={{ width: '100%', display: 'block', borderRadius: '2px' }}
-            loading="lazy"
-          />
-        ))}
-      </div>
+      {/* Keyboard hints */}
+      <p style={{ color: '#999', fontSize: '0.78rem', margin: '0 0 1rem' }}>
+        ← / → to navigate pages &nbsp;|&nbsp; S to toggle spread
+      </p>
+
+      {/* Image display */}
+      {displayMode === 'strip' ? (
+        /* Vertical strip — standard webtoon layout */
+        <div style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
+          {page.urls.map((url, idx) => (
+            <img
+              key={idx}
+              src={url}
+              alt={`Page image ${idx + 1}`}
+              style={{ width: '100%', display: 'block', borderRadius: '2px' }}
+              loading="lazy"
+            />
+          ))}
+        </div>
+      ) : (
+        /* Double-page spread — two images side by side per row */
+        <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+          {spreadPairs.map(([left, right], pairIdx) => (
+            <div
+              key={pairIdx}
+              style={{ display: 'flex', gap: '4px', alignItems: 'flex-start' }}
+            >
+              <img
+                src={left}
+                alt={`Spread ${pairIdx * 2 + 1}`}
+                style={{ flex: 1, minWidth: 0, display: 'block', borderRadius: '2px' }}
+                loading="lazy"
+              />
+              {right ? (
+                <img
+                  src={right}
+                  alt={`Spread ${pairIdx * 2 + 2}`}
+                  style={{ flex: 1, minWidth: 0, display: 'block', borderRadius: '2px' }}
+                  loading="lazy"
+                />
+              ) : (
+                /* Odd-count page: empty right cell to keep layout consistent */
+                <div style={{ flex: 1 }} />
+              )}
+            </div>
+          ))}
+        </div>
+      )}
 
       {/* Navigation */}
       <div
@@ -138,8 +248,24 @@ export default function MangaReader() {
           gap: '1rem',
           marginTop: '2rem',
           paddingBottom: '2rem',
+          alignItems: 'center',
         }}
       >
+        {/* Previous-page button — available if we have session history */}
+        {currentHistoryIndex > 0 && (
+          <button
+            onClick={() => {
+              const prevIndex = currentHistoryIndex - 1;
+              const prevCursor = cursorHistory.current[prevIndex];
+              setCurrentHistoryIndex(prevIndex);
+              void loadPage(prevCursor, false);
+            }}
+            style={{ padding: '0.6rem 1.5rem', fontSize: '1rem', cursor: 'pointer' }}
+          >
+            ← Prev page
+          </button>
+        )}
+
         {page.nextCursor ? (
           <button
             onClick={() => void loadPage(page.nextCursor!)}

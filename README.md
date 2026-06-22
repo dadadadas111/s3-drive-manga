@@ -48,7 +48,8 @@ and persists reading progress so the user resumes exactly where they left off.
 | S3 presigned multipart upload (bytes bypass the server) | Implemented |
 | Virtual file system tree (CRUD, move, trash, path resolution) | Implemented |
 | `viewMode` toggle on folders (drive / manga) | Implemented |
-| Manga reader: ordered image list + signed URL batch per page | Implemented |
+| Manga reader: ordered image list + signed URL batch per page | **Implemented** |
+| Manga reader: double-page spread + keyboard navigation (← → S) | **Implemented** |
 | Per-user reading progress (persist + restore last page) | Implemented |
 | Client-side multipart chunking with progress reporting | Implemented |
 | Thumbnail key on VFS nodes | **Implemented** (`thumbKey` field on schema; worker callback endpoint `PATCH /vfs/:id/thumb-key`; generation itself is a **stub** — Lambda/worker hook clearly marked) |
