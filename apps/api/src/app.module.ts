@@ -11,6 +11,7 @@ import { VfsModule } from './vfs/vfs.module';
 import { UploadModule } from './upload/upload.module';
 import { MangaModule } from './manga/manga.module';
 import { AuthModule } from './auth/auth.module';
+import { ShareModule } from './share/share.module';
 
 @Module({
   imports: [
@@ -22,6 +23,7 @@ import { AuthModule } from './auth/auth.module';
     UploadModule,
     MangaModule,
     AuthModule,
+    ShareModule,
   ],
 })
 export class AppModule {}

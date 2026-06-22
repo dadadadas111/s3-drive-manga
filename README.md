@@ -52,7 +52,8 @@ and persists reading progress so the user resumes exactly where they left off.
 | Per-user reading progress (persist + restore last page) | Implemented |
 | Client-side multipart chunking with progress reporting | Implemented |
 | JWT authentication guard | **Stub** (token shape defined, enforcement not wired) |
-| Sharing + ACL enforcement | **Designed, not wired** (schema field present) |
+| Public share links (create / resolve / revoke) | **Implemented** (token is a plain UUID — no expiry; see next commit for HMAC fix) |
+| ACL enforcement on shared resources | **Stub** (schema field present, no middleware reads it) |
 
 ---
 
